@@ -1,6 +1,6 @@
 // keyboard-mouse-and-bell-sound.js — boots Bellwall, wires keyboard + mouse,
 // synthesises the bell toll, and stages the four screenshot states.
-import { newBellwallRun, tryStep, ringTheBell, rewindAlongThread, tickTheRace, stageMidRunForScreenshot } from "./thread-ghost-and-bell-race.js";
+import { newBellwallRun, tryStep, ringTheBell, rewindAlongThread, tickTheRace, stageMidRunForScreenshot, pingTheEcho } from "./thread-ghost-and-bell-race.js";
 import { drawWholeBellwallScreen } from "./render-maze-map-and-hud.js";
 
 const canvas = document.getElementById("bellwall-canvas");
@@ -22,14 +22,14 @@ export function tollTheSynthesisedBell() {
   } catch { /* sound is a garnish; the game plays silent too */ }
 }
 export function stageScreenshotState(name) {
-  if (name === "cover") { run = stageMidRunForScreenshot(newBellwallRun(6), 0.58, 107.4, 214, 31); }
+  if (name === "cover") { run = stageMidRunForScreenshot(newBellwallRun(13), 0.58, 147.4, 264, 41); }
   if (name === "bell") {
-    run = stageMidRunForScreenshot(newBellwallRun(7), 0.44, 96.2, 187, 26);
+    run = stageMidRunForScreenshot(newBellwallRun(15), 0.44, 126.2, 217, 34);
     ringTheBell(run, true); run.bellBannerUntil = run.seconds + 99; run.nextBellIn = 12;
   }
-  if (name === "map") { run = stageMidRunForScreenshot(newBellwallRun(9), 0.83, 201.8, 342, 47); run.thread = 38; }
+  if (name === "map") { run = stageMidRunForScreenshot(newBellwallRun(19), 0.83, 251.8, 392, 61); run.thread = 38; }
   if (name === "win") {
-    run = stageMidRunForScreenshot(newBellwallRun(11), 0.99, 264.6, 418, 63);
+    run = stageMidRunForScreenshot(newBellwallRun(23), 0.99, 324.6, 468, 91);
     run.finished = true; run.ghostProgress = 0.91; ui.showWin = true;
   }
 }
@@ -38,9 +38,10 @@ const KEY_TO_STEP = { ArrowUp: "up", KeyW: "up", ArrowRight: "right", KeyD: "rig
 window.addEventListener("keydown", (event) => {
   if (KEY_TO_STEP[event.code]) { tryStep(run, KEY_TO_STEP[event.code]); event.preventDefault(); }
   else if (event.code === "Space") { ringTheBell(run, true); tollTheSynthesisedBell(); event.preventDefault(); }
+  else if (event.code === "KeyE") { if (pingTheEcho(run)) tollTheSynthesisedBell(); }
   else if (event.code === "KeyR") rewindAlongThread(run);
   else if (event.code === "KeyH") ui.showHelp = !ui.showHelp;
-  else if (event.code === "KeyN" && run.finished) { run = newBellwallRun((run.districtIndex + 1) % 12); ui.showWin = false; }
+  else if (event.code === "KeyN" && run.finished) { run = newBellwallRun((run.districtIndex + 1) % 24); ui.showWin = false; }
 });
 canvas.addEventListener("click", (event) => {
   const rect = canvas.getBoundingClientRect();

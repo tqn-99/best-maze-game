@@ -1,7 +1,7 @@
 // render-maze-map-and-hud.js — draws the whole screen: the maze you can see,
 // the marked exit, the map that fills as you walk, and the timed, counted run.
-import { DISTRICTS_OF_BELLWALL, volumeFooterLine } from "./twelve-named-districts.js";
-import { formatRunClock, mapPercentFilled, ghostCellOnSolution, playerProgressAlongSolution } from "./thread-ghost-and-bell-race.js";
+import { DISTRICTS_OF_BELLWALL, volumeFooterLine } from "./twenty-four-named-districts.js";
+import { formatRunClock, mapPercentFilled, ghostCellOnSolution, playerProgressAlongSolution, tidePercent, exitCompassPoint } from "./thread-ghost-and-bell-race.js";
 
 const INK = "#0d1120", PANEL = "#171d33", CREAM = "#f6ead2", AMBER = "#ffb43a",
   BRASS = "#e8c15a", TEAL = "#2fd4c4", RED = "#ff5d5d", VIOLET = "#b18cff", MUTED = "#9fb0d8";
@@ -38,6 +38,19 @@ function drawMazeDistrict(ctx, run, x, y, w, h) {
     const mapped = run.mappedCells.has(c.y * maze.cols + c.x);
     ctx.fillStyle = mapped ? ((c.x + c.y) % 2 ? "#26335c" : "#2b3a68") : "#141a2e";
     ctx.fillRect(ox + c.x * cell, oy + c.y * cell, cell + 1, cell + 1);
+  }
+  // THE TIDE: floodwater over the lowest rows, wave-line on its surface.
+  if (run.tideRows > 0.15) {
+    const waterTop = oy + (maze.rows - run.tideRows) * cell;
+    const flood = ctx.createLinearGradient(0, waterTop, 0, oy + maze.rows * cell);
+    flood.addColorStop(0, "rgba(47,160,212,.42)"); flood.addColorStop(1, "rgba(24,80,160,.66)");
+    ctx.fillStyle = flood;
+    ctx.fillRect(ox, waterTop, maze.cols * cell, run.tideRows * cell);
+    ctx.strokeStyle = "#7fd8f2"; ctx.lineWidth = 3; ctx.beginPath();
+    for (let px = 0; px <= maze.cols * cell; px += 8)
+      ctx.lineTo(ox + px, waterTop + Math.sin(px / 26 + run.seconds * 2) * 3);
+    ctx.stroke();
+    text(ctx, `🌊 TIDE RISING — ${tidePercent(run)}% FLOODED`, ox + 18, waterTop + 16, 16, "#bdeaff", 900);
   }
   // Ariadne thread: the red line of everywhere you have walked.
   ctx.strokeStyle = RED; ctx.lineWidth = Math.max(3, cell * 0.16); ctx.lineJoin = "round"; ctx.beginPath();
@@ -96,6 +109,18 @@ function drawMazeDistrict(ctx, run, x, y, w, h) {
   ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(cx(run.player) - cell * 0.12, cy(run.player) - cell * 0.05, cell * 0.06, 0, 7);
   ctx.arc(cx(run.player) + cell * 0.12, cy(run.player) - cell * 0.05, cell * 0.06, 0, 7); ctx.fill();
   text(ctx, "YOU", cx(run.player), cy(run.player) - cell * 0.66, 13, AMBER, 900, "center");
+  // ECHO PING: sonar rings blooming off you, labelled with the exit bearing.
+  if (run.seconds < run.echoUntil) {
+    for (let ring = 0; ring < 3; ring++) {
+      const phase = (run.echoPhase + ring / 3) % 1;
+      ctx.strokeStyle = `rgba(127,216,242,${0.85 - phase * 0.7})`;
+      ctx.lineWidth = 3.5 - phase * 2;
+      ctx.beginPath(); ctx.arc(cx(run.player), cy(run.player), cell * (0.8 + phase * 4.6), 0, 7); ctx.stroke();
+    }
+    ctx.fillStyle = "rgba(13,17,32,.85)"; roundRect(ctx, cx(run.player) - 92, cy(run.player) - cell * 2.5, 184, 30, 10); ctx.fill();
+    ctx.strokeStyle = "#7fd8f2"; ctx.lineWidth = 2; ctx.stroke();
+    text(ctx, `📡 ECHO PING → EXIT ${exitCompassPoint(run)}`, cx(run.player), cy(run.player) - cell * 2.5 + 15, 15, "#bdeaff", 900, "center");
+  }
   return { ox, oy, cell };
 }
 function drawMapThatFills(ctx, run, x, y, w, h) {
@@ -121,7 +146,7 @@ export function drawWholeBellwallScreen(ctx, run, ui) {
   for (let i = 0; i < 70; i++) ctx.fillRect((i * 173) % W, (i * 97) % 90, 2, 2);
   text(ctx, "BELLWALL", 26, 34, 46, AMBER, 900);
   text(ctx, "RING THE BELL — THE WALLS SLIDE", 278, 36, 30, CREAM, 900);
-  text(ctx, `District ${run.districtIndex + 1} of 12 · ${run.district.name} · beat THE CARTOGRAPHER to the EXIT`, 28, 74, 19, MUTED, 700);
+  text(ctx, `District ${run.districtIndex + 1} of 24 · ${run.district.name} · beat THE CARTOGRAPHER to the EXIT · echo the map, outrun the tide`, 28, 74, 19, MUTED, 700);
   const ringing = run.seconds < run.bellBannerUntil;
   drawBellIcon(ctx, 1078, 42, 1.05, ringing);
   text(ctx, ringing ? "TOLL!" : `NEXT BELL 0:${String(Math.max(0, Math.ceil(run.nextBellIn))).padStart(2, "0")}`, 1178, 42, 19, ringing ? AMBER : CREAM, 900, "center");
@@ -137,13 +162,15 @@ export function drawWholeBellwallScreen(ctx, run, ui) {
     ["⏱ TIME", formatRunClock(run.seconds)], ["👣 STEPS", String(run.steps)],
     ["🪙 COINS", `${run.coinsTaken}/${run.district.coins}`], ["⚷ KEYS", `${run.keysTaken}/${run.district.keys}`],
     ["🧵 THREAD", `${Math.round(run.thread)}%`], ["🔔 BELLS", String(run.bellsRung)],
+    ["📡 ECHOES", String(run.echoesPinged)], ["🌊 TIDE", `${tidePercent(run)}%`],
   ];
   chips.forEach(([label, value], i) => {
-    const x = 822 + (i % 3) * 146, y = 112 + Math.floor(i / 3) * 56;
-    ctx.fillStyle = "#10162b"; roundRect(ctx, x, y, 138, 48, 10); ctx.fill();
-    text(ctx, label, x + 10, y + 14, 13, MUTED, 900);
+    const x = 822 + (i % 4) * 108, y = 112 + Math.floor(i / 4) * 56;
+    ctx.fillStyle = "#10162b"; roundRect(ctx, x, y, 100, 48, 10); ctx.fill();
+    text(ctx, label, x + 8, y + 14, 11.5, MUTED, 900);
     const threadRunningLow = label.includes("THREAD") && run.thread < 25;
-    text(ctx, threadRunningLow ? `${value} !` : value, x + 10, y + 34, 21, threadRunningLow ? RED : CREAM, 900);
+    const tideHigh = label.includes("TIDE") && tidePercent(run) >= 30;
+    text(ctx, threadRunningLow ? `${value} !` : value, x + 8, y + 34, 19, threadRunningLow || tideHigh ? RED : CREAM, 900);
   });
   drawMapThatFills(ctx, run, 822, 252, 422, 150);
   const you = Math.round(playerProgressAlongSolution(run) * 100), ghost = Math.round(run.ghostProgress * 100);
@@ -152,23 +179,25 @@ export function drawWholeBellwallScreen(ctx, run, ui) {
   ctx.fillStyle = AMBER; roundRect(ctx, 822, 452, 422 * you / 100, 16, 8); ctx.fill();
   ctx.fillStyle = VIOLET; ctx.fillRect(822 + 422 * ghost / 100 - 3, 446, 6, 28);
   text(ctx, you >= ghost ? "You lead the ghost — keep the thread taut!" : "The ghost is ahead — ring the bell for a shortcut!", 822, 484, 16, you >= ghost ? TEAL : VIOLET, 800);
-  DISTRICTS_OF_BELLWALL.forEach((d, i) => {
-    const x = 822 + (i % 2) * 214, y = 512 + Math.floor(i / 2) * 21;
+  const windowStart = Math.max(0, Math.min(12, run.districtIndex - 5));
+  DISTRICTS_OF_BELLWALL.slice(windowStart, windowStart + 12).forEach((d, slot) => {
+    const i = windowStart + slot;
+    const x = 822 + (slot % 2) * 214, y = 512 + Math.floor(slot / 2) * 21;
     const mark = i < run.districtIndex ? "✓" : i === run.districtIndex ? "▶" : "·";
     text(ctx, `${mark} ${i + 1}. ${d.name}`, x, y, 14.5, i === run.districtIndex ? AMBER : i < run.districtIndex ? TEAL : MUTED, i === run.districtIndex ? 900 : 600);
   });
   ctx.fillStyle = "#10162b"; ctx.fillRect(0, 652, W, 68);
   text(ctx, volumeFooterLine(), 26, 674, 19, CREAM, 800);
-  text(ctx, "Arrows/WASD walk · SPACE ring bell early (−6 thread) · R rewind thread · click a neighbour cell or the bell", 26, 700, 16, MUTED, 700);
+  text(ctx, "Arrows/WASD walk · SPACE ring bell early (−6 thread) · E echo ping (−4) · R rewind thread · click a neighbour cell or the bell", 26, 700, 15, MUTED, 700);
   text(ctx, run.log[0] || "", 1254, 674, 16, TEAL, 800, "right");
   if (run.finished || ui.showWin) {
     ctx.fillStyle = "rgba(13,17,32,.82)"; ctx.fillRect(0, 0, W, H);
     panel(ctx, 330, 170, 620, 360);
     drawBellIcon(ctx, 640, 245, 1.6, true);
     text(ctx, `EXIT REACHED — ${run.district.name.toUpperCase()}`, 640, 320, 30, AMBER, 900, "center");
-    text(ctx, `Time ${formatRunClock(run.seconds)} · ${run.steps} steps · ${run.coinsTaken} coins · ${run.keysTaken} keys · ${run.bellsRung} bells`, 640, 362, 20, CREAM, 800, "center");
+    text(ctx, `Time ${formatRunClock(run.seconds)} · ${run.steps} steps · ${run.coinsTaken} coins · ${run.keysTaken} keys · ${run.bellsRung} bells · ${run.echoesPinged} echoes`, 640, 362, 19, CREAM, 800, "center");
     text(ctx, you >= ghost ? "You beat THE CARTOGRAPHER's ghost!" : "The ghost slipped out first — rematch?", 640, 398, 20, TEAL, 900, "center");
-    text(ctx, run.districtIndex >= 11 ? "THE LAST TOLL — city saved. Press N to play again." : `Press N for District ${run.districtIndex + 2}: ${DISTRICTS_OF_BELLWALL[run.districtIndex + 1].name}`, 640, 448, 19, CREAM, 800, "center");
+    text(ctx, run.districtIndex >= 23 ? "THE BELL BELOW — city saved. Press N to play again." : `Press N for District ${run.districtIndex + 2}: ${DISTRICTS_OF_BELLWALL[run.districtIndex + 1].name}`, 640, 448, 19, CREAM, 800, "center");
   }
   if (ui.showHelp) {
     ctx.fillStyle = "rgba(13,17,32,.88)"; ctx.fillRect(0, 0, W, H);
@@ -177,9 +206,11 @@ export function drawWholeBellwallScreen(ctx, run, ui) {
     const lines = ["Walk the maze to the glowing EXIT before the ghost does.",
       "Every 12 seconds the bell tolls and brass walls SLIDE —",
       "shortcuts open, old roads shut. SPACE rings it early (−6 thread).",
+      "E fires an ECHO PING: sonar reveals the map, points to the exit (−4).",
+      "The TIDE floods the lowest rows as you dawdle; wading frays thread.",
       "Your red Ariadne thread thins as you walk; R rewinds along it.",
       "The map fills only where you have walked. Coins and brass",
-      "keys raise your score across all 12 districts."];
+      "keys raise your score across all 24 districts."];
     lines.forEach((line, i) => text(ctx, line, 640, 240 + i * 38, 21, CREAM, 700, "center"));
     text(ctx, "Press H or click to play", 640, 520, 19, TEAL, 900, "center");
   }
