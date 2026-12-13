@@ -1,5 +1,5 @@
-// main.ts — Bellwall's hand-in. Copies game/ and screenshots/ into the output
-// directory and writes dossier.json with buildDossier from the kit's vendor
+// main.ts — Bellwall's hand-in (24 districts, echo ping, rising tide). Copies
+// game/ and screenshots/ into the output directory and writes dossier.json with buildDossier from the kit's vendor
 // file. Node 22 runs this as-is; two runs write byte-identical output.
 import { cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -8,6 +8,7 @@ import { buildDossier } from "./vendor/makefun-game.ts";
 
 const REPO_ROOT = dirname(fileURLToPath(import.meta.url));
 const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR || "/output";
+// Dossier caps mirror the kit limits: text, screenshots, and total game size.
 const DOSSIER_CAPS = {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
